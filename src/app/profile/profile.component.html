@@ -1,0 +1,31 @@
+<div class="mx-auto max-w-4xl space-y-5">
+  <section class="relative overflow-hidden rounded-3xl bg-ink p-6 text-white sm:p-8">
+    <div class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-brand/50 blur-2xl"></div>
+    <div class="relative flex flex-wrap items-center gap-4">
+      <span class="grid h-20 w-20 place-items-center rounded-3xl bg-sun text-2xl font-extrabold text-ink">VD</span>
+      <div>
+        <h1 class="font-display text-2xl font-extrabold">Vimal Dhanajeyan</h1>
+        <p class="text-white/60">Backend Developer · Engineering</p>
+      </div>
+      <button class="btn bg-white/15 text-white sm:ml-auto" (click)="toggleEditing()">{{ editing ? 'Done' : 'Edit details' }}</button>
+    </div>
+  </section>
+  <div class="flex w-fit gap-1 rounded-xl bg-white p-1 text-sm font-bold">
+    <button *ngFor="let t of ['Overview','Payslips']" (click)="tab = $any(t)" class="rounded-lg px-4 py-1.5" [ngClass]="tab === t ? 'bg-brand text-white' : 'text-ink/60'">{{ t }}</button>
+  </div>
+  <dl *ngIf="tab === 'Overview'" class="panel grid gap-4 sm:grid-cols-2">
+    <div *ngFor="let i of info" class="rounded-xl bg-paper p-4">
+      <dt class="text-xs font-bold text-ink/50">{{ i[0] }}</dt>
+      <dd class="mt-1 font-bold" [class.text-brand]="editing && i[0] === 'Phone'">{{ i[1] }}</dd>
+    </div>
+  </dl>
+  <ul *ngIf="tab === 'Payslips'" class="panel divide-y divide-ink/10">
+    <li *ngFor="let p of payslips" class="flex items-center gap-3 py-3">
+      <div class="flex-1">
+        <p class="font-bold">{{ p[0] }}</p>
+        <p class="text-xs text-ink/60">Net pay {{ p[1] }}</p>
+      </div>
+      <button class="btn-ghost !py-1.5" (click)="downloadPayslip(p[0])">Download</button>
+    </li>
+  </ul>
+</div>

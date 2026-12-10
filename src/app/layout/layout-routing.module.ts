@@ -1,0 +1,25 @@
+import { NgModule } from '@angular/core';
+import { RouterModule, Routes } from '@angular/router';
+import { LayoutComponent } from './layout.component';
+
+const lazy = (p: string, f: () => Promise<any>) => ({ path: p, loadChildren: f });
+const routes: Routes = [{
+  path: '', component: LayoutComponent, children: [
+    { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+    lazy('dashboard', () => import('../dashboard/dashboard.module').then(m => m.DashboardModule)),
+    lazy('chat', () => import('../chat/chat.module').then(m => m.ChatModule)),
+    // Phase 1
+    lazy('employees', () => import('../employees/employees.module').then(m => m.EmployeesModule)),
+    lazy('attendance', () => import('../attendance/attendance.module').then(m => m.AttendanceModule)),
+    lazy('leave', () => import('../leave/leave.module').then(m => m.LeaveModule)),
+    lazy('documents', () => import('../documents/documents.module').then(m => m.DocumentsModule)),
+    lazy('profile', () => import('../profile/profile.module').then(m => m.ProfileModule)),
+    // Phase 2
+    lazy('shifts', () => import('../shifts/shifts.module').then(m => m.ShiftsModule)),
+    lazy('payroll', () => import('../payroll/payroll.module').then(m => m.PayrollModule)),
+    lazy('approvals', () => import('../approvals/approvals.module').then(m => m.ApprovalsModule))
+    // Phase 4: meetings, performance, recruitment
+  ]
+}];
+@NgModule({ imports: [RouterModule.forChild(routes)], exports: [RouterModule] })
+export class LayoutRoutingModule {}

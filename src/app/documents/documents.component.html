@@ -1,0 +1,15 @@
+<div class="mx-auto max-w-6xl space-y-5">
+  <div class="flex flex-wrap items-center gap-3"><h1 class="font-display text-2xl font-extrabold">Documents</h1>
+    <label class="btn-brand ml-auto cursor-pointer">Upload file<input type="file" class="hidden" (change)="upload($event)" /></label></div>
+  <div class="flex gap-2 overflow-x-auto pb-1">
+    <button *ngFor="let f of folders" (click)="folder = f" class="whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-bold" [ngClass]="folder === f ? 'border-brand bg-brand text-white' : 'border-ink/15 bg-white'">{{ f }}</button>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+    <article *ngFor="let f of list" class="panel flex items-center gap-3">
+      <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-brand-soft text-xs font-bold text-brand">{{ f.name.split('.').pop() | uppercase }}</span>
+      <div class="min-w-0 flex-1"><p class="truncate font-bold">{{ f.name }}</p><p class="truncate text-xs text-ink/60">{{ f.folder }} · {{ f.size }} · {{ f.date }}</p></div>
+      <button class="btn-ghost !px-3 !py-1.5" (click)="open(f)">Open</button>
+    </article>
+  </div>
+  <p *ngIf="!list.length" class="panel text-center text-sm text-ink/60">Nothing in this folder yet. Upload a file to get started.</p>
+</div>

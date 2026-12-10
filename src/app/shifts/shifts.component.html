@@ -1,0 +1,9 @@
+<div class="mx-auto max-w-6xl space-y-5">
+  <div class="flex flex-wrap items-center gap-3"><h1 class="font-display text-2xl font-extrabold">Shift roster</h1><button class="btn-brand ml-auto" (click)="publish()">{{ published ? 'Roster published' : 'Publish roster' }}</button></div>
+  <section class="panel overflow-x-auto">
+    <table class="w-full min-w-[720px] text-center"><thead><tr class="text-xs text-ink/50"><th class="pb-3 text-left">Employee</th><th *ngFor="let d of days" class="pb-3">{{ d }}</th></tr></thead>
+      <tbody class="divide-y divide-ink/10"><tr *ngFor="let r of rows" class=""><td class="py-3 pr-3 text-left font-bold">{{ r.name }}</td>
+          <td *ngFor="let x of r.s; let i = index"><button (click)="cycle(r, i)" class="w-full rounded-lg px-2 py-2 text-xs font-bold" [ngClass]="tone[x]">{{ x }}</button></td></tr></tbody>
+    </table>
+  </section>
+</div>
