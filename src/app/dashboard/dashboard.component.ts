@@ -1,4 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { MeetingService } from '../core/meeting.service';
 
 @Component({ selector: 'app-dashboard', templateUrl: './dashboard.component.html' })
 export class DashboardComponent implements OnInit, OnDestroy {
@@ -6,6 +9,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   checkedIn = false;
   checkInTime: Date | null = null;
   private timer?: ReturnType<typeof setInterval>;
+  private subscription = new Subscription();
   meetingModal = false;
   meetingDraft = { title: '', time: '', who: '' };
 
@@ -34,6 +38,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     { title: 'November payroll is ready', time: '38 min ago', tone: 'bg-mint/20 text-ink' },
     { title: '5 documents need review', time: '1 hr ago', tone: 'bg-brand-soft text-brand' }
   ];
+
+  constructor(private router: Router, private meetingService: MeetingService) {}
 
   ngOnInit() { this.timer = setInterval(() => (this.now = new Date()), 1000); }
   ngOnDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -64,5 +70,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.meetingModal = false;
   }
 
-  joinMeeting(title: string) { window.alert('Joining: ' + title); }
+  joinMeeting(title: string) {
+    this.router.navigate(['/meetings', { title }]);
+  }
 }

@@ -17,7 +17,11 @@ const routes: Routes = [{
     // Phase 2
     lazy('shifts', () => import('../shifts/shifts.module').then(m => m.ShiftsModule)),
     lazy('payroll', () => import('../payroll/payroll.module').then(m => m.PayrollModule)),
-    lazy('approvals', () => import('../approvals/approvals.module').then(m => m.ApprovalsModule))
+    lazy('approvals', () => import('../approvals/approvals.module').then(m => m.ApprovalsModule)),
+    lazy('meetings', () => import('../meetings/meetings.module').then(m => m.MeetingsModule)),
+    lazy('analytics', () => import('../analytics/analytics.module').then(m => m.AnalyticsModule)),
+    lazy('announcements', () => import('../announcements/announcements.module').then(m => m.AnnouncementsModule)),
+    lazy('helpdesk', () => import('../helpdesk/helpdesk.module').then(m => m.HelpdeskModule))
     // Phase 4: meetings, performance, recruitment
   ]
 }];

@@ -1,16 +1,14 @@
-import { Component, OnInit } from '@angular/core';
-import { ApprovalItem, HrmsService } from '../core/hrms.service';
+import { Component } from '@angular/core';
 
 @Component({ selector: 'app-approvals', templateUrl: './approvals.component.html' })
-export class ApprovalsComponent implements OnInit {
+export class ApprovalsComponent {
   kind = 'All'; kinds = ['All', 'Leave', 'Expense', 'WFH'];
-  items: ApprovalItem[] = [];
-
-  constructor(private hrms: HrmsService) {}
-
-  ngOnInit(): void { this.hrms.getApprovals().subscribe(items => this.items = items); }
+  items = [
+    { name: 'Priya S', kind: 'Leave', detail: 'Casual leave, 12–13 Dec', status: 'Pending' },
+    { name: 'Rahul M', kind: 'WFH', detail: 'Work from home, 14 Dec', status: 'Pending' },
+    { name: 'Divya R', kind: 'Expense', detail: 'Client travel ₹ 3,200', status: 'Pending' },
+    { name: 'Karthik V', kind: 'Leave', detail: 'Sick leave, 9 Dec', status: 'Approved' }
+  ];
   get list() { return this.items.filter(i => this.kind === 'All' || i.kind === this.kind); }
-  set(i: ApprovalItem, status: ApprovalItem['status']) {
-    this.hrms.updateApproval(i.id, status).subscribe(items => this.items = items);
-  }
+  set(i: { status: string }, s: string) { i.status = s; /* TODO: POST /api/approvals/{id} */ }
 }

@@ -15,17 +15,9 @@ export class EmployeesComponent {
     { t: 'Upload ID and address proof', done: true }, { t: 'Sign offer letter', done: true },
     { t: 'Bank and PF details', done: false }, { t: 'Laptop and access card', done: false }, { t: 'Policy acknowledgement', done: false }
   ];
-
-  get list() { return this.employees.filter(e => (this.status === 'All' || e.status === this.status) && (e.name + e.role + e.dept).toLowerCase().includes(this.q.toLowerCase())); }
+  get list() {
+    return this.employees.filter(e => (this.status === 'All' || e.status === this.status) && (e.name + e.role + e.dept).toLowerCase().includes(this.q.toLowerCase()));
+  }
   get progress() { return Math.round(this.tasks.filter(t => t.done).length / this.tasks.length * 100); }
   badge(s: string) { return s === 'Active' ? 'bg-mint/25' : s === 'Onboarding' ? 'bg-sun/40' : 'bg-brand-soft text-brand'; }
-
-  addEmployee(): void {
-    const name = window.prompt('Employee name');
-    if (!name?.trim()) return;
-    const role = window.prompt('Job role', 'Employee') || 'Employee';
-    const dept = window.prompt('Department', 'General') || 'General';
-    const id = 'E' + (106 + this.employees.length);
-    this.employees.unshift({ id, name: name.trim(), role: role.trim(), dept: dept.trim(), status: 'Onboarding', color: 'bg-mint' });
-  }
 }

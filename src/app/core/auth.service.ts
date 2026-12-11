@@ -13,7 +13,8 @@ export interface AuthUser {
 export class AuthService {
   private readonly storageKey = 'smart_hrms_session';
   private readonly userSubject = new BehaviorSubject<AuthUser | null>(this.readSession());
-
+  get token() { return localStorage.getItem('token'); }
+  get role() { return localStorage.getItem('role') ?? ''; }
   readonly user$ = this.userSubject.asObservable();
 
   login(companyCode: string, email: string, password: string): Observable<AuthUser> {
