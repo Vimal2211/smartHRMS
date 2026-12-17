@@ -1,5 +1,7 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { Meeting as SharedMeeting, MeetingService } from '../core/meeting.service';
 
 interface Meeting {
   id: number;
@@ -69,14 +71,20 @@ export class MeetingsComponent implements OnInit, OnDestroy {
   roomPanel: 'chat' | 'people' | null = null;
   roomLayout: 'grid' | 'speaker' = 'grid';
   localStream: MediaStream | null = null;
+  microphoneStream: MediaStream | null = null;
   screenStream: MediaStream | null = null;
   mediaRecorder: MediaRecorder | null = null;
+  recordingCanvas: HTMLCanvasElement | null = null;
+  recordingCanvasStream: MediaStream | null = null;
+  recordingVideo: HTMLVideoElement | null = null;
+  recordingAnimationFrame: number | null = null;
   recordingOn = false;
   recordingSeconds = 0;
   recordingTimer: ReturnType<typeof setInterval> | null = null;
   recordingChunks: Blob[] = [];
   screenError = '';
   cameraError = '';
+  micError = '';
   chatDraft = '';
   roomChat = [
     { name: 'Rahul Menon', text: 'Can we review the sprint goals first?', time: '10:32 AM' },
@@ -86,25 +94,35 @@ export class MeetingsComponent implements OnInit, OnDestroy {
   @ViewChild('localVideo') localVideo?: ElementRef<HTMLVideoElement>;
   @ViewChild('screenVideo') screenVideo?: ElementRef<HTMLVideoElement>;
 
-  constructor(private route: ActivatedRoute) { this.buildCalendar(); }
+  private subscription = new Subscription();
+
+  constructor(private route: ActivatedRoute, private meetingService: MeetingService) {
+    this.buildCalendar();
+  }
 
   ngOnInit(): void {
-    this.route.queryParams.subscribe(params => {
-      if (params['join'] || params['schedule']) {
-        const meetingId = params['join'] || params['schedule'];
-        this.activeMeeting = this.upcoming.find(meeting => meeting.id === +meetingId) || null;
-        if (this.activeMeeting) {
-          this.activeMeeting.status = 'Live';
-          this.join(this.activeMeeting);
-        }
-      }
-    });
+    this.subscription.add(this.meetingService.meetings$.subscribe(meetings => {
+      this.upcoming = meetings.filter(meeting => meeting.status !== 'Completed' && meeting.status !== 'Cancelled');
+    }));
+
+    this.subscription.add(this.route.queryParams.subscribe(params => {
+      const meetingId = params['join'] || params['schedule'];
+      const meetingTitle = params['title'];
+      let meeting: Meeting | undefined;
+
+      if (meetingId) meeting = this.upcoming.find(item => item.id === +meetingId);
+      if (!meeting && meetingTitle) meeting = this.upcoming.find(item => item.title.toLowerCase() === String(meetingTitle).toLowerCase());
+
+      if (meeting) this.join(meeting);
+    }));
   }
 
   ngOnDestroy(): void {
+    this.subscription.unsubscribe();
     void this.stopRecording(false);
     this.stopScreenShare();
     this.stopLocalPreview();
+    this.stopMicrophoneCapture();
   }
 
   buildCalendar(): void {
@@ -203,12 +221,12 @@ export class MeetingsComponent implements OnInit, OnDestroy {
       const index = this.upcoming.findIndex(item => item.id === this.editingId);
       if (index >= 0) this.upcoming[index] = meeting;
       this.success = 'Meeting details updated.';
-      // TODO: PUT /api/meetings/{id}
     } else {
       this.upcoming.unshift(meeting);
       this.success = 'Meeting scheduled and a join link was created.';
-      // TODO: POST /api/meetings
     }
+
+    this.meetingService.setMeetings([...this.upcoming]);
 
     this.resetForm();
   }
@@ -253,6 +271,7 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     this.recordingOn = false;
     this.recordingSeconds = 0;
     meeting.status = 'Live';
+    this.meetingService.setMeetings([...this.upcoming]);
     this.micOn = true;
     this.cameraOn = true;
     this.sharingScreen = false;
@@ -267,6 +286,7 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     this.stopScreenShare();
     this.activeMeeting = null;
     this.stopLocalPreview();
+    this.stopMicrophoneCapture();
     this.recordingOn = false;
   }
 
@@ -274,15 +294,26 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     if (this.endingMeeting) return;
     this.endingMeeting = true;
 
-    if (this.recordingOn) await this.stopRecording(true, meeting);
+    try {
+      if (this.recordingOn) {
+        await this.stopRecording(true, meeting);
+      }
 
-    meeting.status = 'Completed';
-    this.upcoming = this.upcoming.filter(item => item.id !== meeting.id);
-    this.stopScreenShare();
-    this.stopLocalPreview();
-    this.recordingOn = false;
-    this.activeMeeting = null;
-    this.endingMeeting = false;
+      meeting.status = 'Completed';
+      this.upcoming = this.upcoming.filter(item => item.id !== meeting.id);
+      this.meetingService.setMeetings([...this.upcoming]);
+    } finally {
+      this.stopScreenShare();
+      this.stopLocalPreview();
+      this.stopMicrophoneCapture();
+      this.stopRecordingVideoCapture();
+      this.recordingOn = false;
+      this.recordingSeconds = 0;
+      this.recordingChunks = [];
+      this.activeMeeting = null;
+      this.roomPanel = null;
+      this.endingMeeting = false;
+    }
   }
 
   copyLink(meeting: Meeting): void {
@@ -297,6 +328,7 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     if (!this.cancelMeeting) return;
     this.cancelMeeting.status = 'Cancelled';
     this.upcoming = this.upcoming.filter(meeting => meeting.id !== this.cancelMeeting?.id);
+    this.meetingService.setMeetings([...this.upcoming]);
     this.success = `${this.cancelMeeting.title} was cancelled.`;
     this.cancelMeeting = null;
   }
@@ -325,7 +357,10 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     URL.revokeObjectURL(url);
   }
 
-  toggleMic(): void { this.micOn = !this.micOn; }
+  toggleMic(): void {
+    this.micOn = !this.micOn;
+    this.microphoneStream?.getAudioTracks().forEach(track => { track.enabled = this.micOn; });
+  }
   toggleCamera(): void {
     this.cameraOn = !this.cameraOn;
     if (this.cameraOn) void this.startLocalPreview();
@@ -398,6 +433,11 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     if (this.localVideo) this.localVideo.nativeElement.srcObject = null;
   }
 
+  private stopMicrophoneCapture(): void {
+    this.microphoneStream?.getTracks().forEach(track => track.stop());
+    this.microphoneStream = null;
+  }
+
   private minutesLabel(start: string, end: string): number {
     const [startHour, startMinute] = start.split(':').map(Number);
     const [endHour, endMinute] = end.split(':').map(Number);
@@ -420,37 +460,48 @@ export class MeetingsComponent implements OnInit, OnDestroy {
   private async startRecording(): Promise<void> {
     if (!this.activeMeeting) return;
     if (!('MediaRecorder' in window)) {
-      this.error = 'Recording is not supported in this browser.';
+      this.micError = 'Recording is not supported in this browser.';
       return;
     }
 
     try {
-      let stream = this.screenStream || this.localStream;
-      if (!stream) {
-        const canvas = document.createElement('canvas');
-        canvas.width = 1280;
-        canvas.height = 720;
-        const context = canvas.getContext('2d');
-        if (context) {
-          context.fillStyle = '#202124';
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.fillStyle = '#ffffff';
-          context.font = 'bold 48px sans-serif';
-          context.fillText(this.activeMeeting.title, 420, 360);
-        }
-        stream = canvas.captureStream ? canvas.captureStream(10) : null;
-      }
-
-      if (!stream) {
-        this.error = 'No video source is available to record.';
+      if (!navigator.mediaDevices?.getUserMedia) {
+        this.micError = 'Microphone access is not supported in this browser.';
         return;
       }
 
+      if (!this.microphoneStream || !this.microphoneStream.getAudioTracks().some(track => track.readyState === 'live')) {
+        this.microphoneStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+      }
+      this.microphoneStream.getAudioTracks().forEach(track => { track.enabled = this.micOn; });
+      this.micError = '';
+
+      const audioTracks = this.microphoneStream.getAudioTracks().filter(track => track.readyState === 'live');
+      if (!audioTracks.length) {
+        this.micError = 'No live microphone track is available. Check microphone permission and try again.';
+        return;
+      }
+
+      const videoSource = this.startRecordingVideoCapture();
+      const videoTracks = videoSource?.getVideoTracks().filter(track => track.readyState === 'live') || [];
+      if (!videoTracks.length) {
+        this.stopRecordingVideoCapture();
+        this.micError = 'Video recording is not supported in this browser.';
+        return;
+      }
+
+      // The canvas track remains live while screen sharing starts or stops.
+      const recordingStream = new MediaStream([...videoTracks, ...audioTracks]);
       this.recordingChunks = [];
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
-      this.mediaRecorder = new MediaRecorder(stream, { mimeType });
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : 'video/webm';
+      this.mediaRecorder = new MediaRecorder(recordingStream, { mimeType });
       this.mediaRecorder.ondataavailable = event => {
         if (event.data.size > 0) this.recordingChunks.push(event.data);
       };
@@ -458,16 +509,92 @@ export class MeetingsComponent implements OnInit, OnDestroy {
       this.recordingOn = true;
       this.recordingSeconds = 0;
       this.recordingTimer = setInterval(() => this.recordingSeconds++, 1000);
+      this.error = '';
       this.success = 'Meeting recording started.';
-    } catch {
-      this.error = 'Unable to start recording.';
+    } catch (error) {
+      this.stopRecordingVideoCapture();
+      this.micError = error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'Microphone permission was denied. Allow microphone access and try recording again.'
+        : 'Unable to access the microphone or start recording.';
     }
+  }
+
+  private startRecordingVideoCapture(): MediaStream | null {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1280;
+    canvas.height = 720;
+    const stream = canvas.captureStream?.(15) || null;
+    if (!stream) return null;
+
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    this.recordingCanvas = canvas;
+    this.recordingCanvasStream = stream;
+    this.recordingVideo = video;
+    this.drawRecordingFrame();
+    return stream;
+  }
+
+  private drawRecordingFrame(): void {
+    const canvas = this.recordingCanvas;
+    const video = this.recordingVideo;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !video || !context || !this.activeMeeting) return;
+
+    context.fillStyle = '#202124';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    const screenStream = this.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
+      ? this.screenStream
+      : null;
+    const cameraStream = this.localStream?.getVideoTracks().some(track => track.readyState === 'live')
+      ? this.localStream
+      : null;
+    const source = screenStream || cameraStream;
+
+    if (video.srcObject !== source) {
+      video.srcObject = source;
+      if (source) video.play().catch(() => {});
+    }
+
+    if (source && video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+      const isScreenShare = source === screenStream;
+      const scale = isScreenShare
+        ? Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
+        : Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+      const width = video.videoWidth * scale;
+      const height = video.videoHeight * scale;
+      context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    } else {
+      context.fillStyle = '#ffffff';
+      context.font = 'bold 42px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(this.activeMeeting.title, canvas.width / 2, canvas.height / 2, canvas.width - 80);
+    }
+
+    this.recordingAnimationFrame = requestAnimationFrame(() => this.drawRecordingFrame());
+  }
+
+  private stopRecordingVideoCapture(): void {
+    if (this.recordingAnimationFrame !== null) cancelAnimationFrame(this.recordingAnimationFrame);
+    this.recordingAnimationFrame = null;
+    this.recordingCanvasStream?.getTracks().forEach(track => track.stop());
+    this.recordingCanvasStream = null;
+    if (this.recordingVideo) {
+      this.recordingVideo.pause();
+      this.recordingVideo.srcObject = null;
+    }
+    this.recordingVideo = null;
+    this.recordingCanvas = null;
   }
 
   private async stopRecording(saveToLibrary: boolean, meeting?: Meeting): Promise<void> {
     if (!this.recordingOn || !this.mediaRecorder) {
       this.recordingOn = false;
       this.stopRecordingTimer();
+      this.stopRecordingVideoCapture();
       return;
     }
 
@@ -518,6 +645,7 @@ export class MeetingsComponent implements OnInit, OnDestroy {
     this.mediaRecorder = null;
     this.recordingOn = false;
     this.stopRecordingTimer();
+    this.stopRecordingVideoCapture();
   }
 
   private stopRecordingTimer(): void {

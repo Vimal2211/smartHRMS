@@ -41,8 +41,21 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   constructor(private router: Router, private meetingService: MeetingService) {}
 
-  ngOnInit() { this.timer = setInterval(() => (this.now = new Date()), 1000); }
-  ngOnDestroy() { if (this.timer) clearInterval(this.timer); }
+  ngOnInit() {
+    this.timer = setInterval(() => (this.now = new Date()), 1000);
+    this.subscription.add(this.meetingService.todaysMeetings$.subscribe(meetings => {
+      this.meetings = meetings.map(meeting => ({
+        title: meeting.title,
+        time: meeting.time,
+        who: meeting.who,
+        accent: meeting.accent
+      }));
+    }));
+  }
+  ngOnDestroy() {
+    if (this.timer) clearInterval(this.timer);
+    this.subscription.unsubscribe();
+  }
 
   toggleCheckIn() {
     this.checkedIn = !this.checkedIn;
@@ -53,24 +66,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
   rejectRequest(index: number) { this.requests.splice(index, 1); }
 
   newMeeting() {
-    this.meetingDraft = { title: '', time: '', who: '' };
-    this.meetingModal = true;
+    void this.router.navigate(['/meetings'], { queryParams: { schedule: 'today' } });
   }
 
   closeMeeting() { this.meetingModal = false; }
 
   saveMeeting() {
     if (!this.meetingDraft.title.trim()) return;
-    this.meetings.push({
+    const created = this.meetingService.add({
       title: this.meetingDraft.title.trim(),
       time: this.meetingDraft.time || 'TBD',
-      who: this.meetingDraft.who.trim() || 'Team',
-      accent: 'bg-brand'
+      who: this.meetingDraft.who.trim() || 'Team'
     });
     this.meetingModal = false;
+    void this.router.navigate(['/meetings'], { queryParams: { join: created.id } });
   }
 
   joinMeeting(title: string) {
-    this.router.navigate(['/meetings', { title }]);
+    const meeting = this.meetingService.findByTitle(title);
+    void this.router.navigate(['/meetings'], meeting
+      ? { queryParams: { join: meeting.id } }
+      : { queryParams: { title } });
   }
 }
